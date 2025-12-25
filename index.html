@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<title>Soldier Walk & Jump</title>
+</head>
+<body>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.4.2/pixi.min.js"></script>
+<script>
+const app = new PIXI.Application({ width: 1200, height: 700, backgroundColor: 0xffffff });
+document.body.appendChild(app.view);
+
+/* ===== FILES ===== */
+const WALK_SHEET = "sprite.png";
+const JUMP_SHEET = "jump.png";
+
+/* ===== SHEET INFO ===== */
+const WALK_COLS = 4, WALK_ROWS = 8;
+const JUMP_COLS = 4, JUMP_ROWS = 2;
+
+/* ===== CONFIG ===== */
+const MOVE_SPEED = 4;
+const WALK_SPEED = 0.25;
+const JUMP_SPEED = 0.25;
+const BASE_SCALE = 0.8;
+const GRAVITY = 1;
+const JUMP_FORCE = -18;
+
+/* ===== STATE ===== */
+let soldier, walkFrames = [], jumpFrames = [];
+let keys = {};
+let isJumping = false;
+let velocityY = 0;
+let groundY;
+let lastDir = 1;
+
+/* ===== LOAD SHEETS ===== */
+async function loadSheet(src, cols, rows) {
+    const base = await PIXI.Assets.load(src);
+    const fw = base.width / cols;
+    const fh = base.height / rows;
+    const frames = [];
+
+    for (let i = 0; i < cols * rows; i++) {
+        frames.push(new PIXI.Texture(
+            base,
+            new PIXI.Rectangle(
+                (i % cols) * fw,
+                Math.floor(i / cols) * fh,
+                fw,
+                fh
+            )
+        ));
+    }
+    return frames;
+}
+
+/* ===== INIT ===== */
+(async () => {
+    walkFrames = await loadSheet(WALK_SHEET, WALK_COLS, WALK_ROWS);
+    jumpFrames = await loadSheet(JUMP_SHEET, JUMP_COLS, JUMP_ROWS);
+
+    soldier = new PIXI.AnimatedSprite(walkFrames);
+    soldier.anchor.set(0.5, 1);
+    soldier.scale.set(BASE_SCALE);
+    soldier.x = app.view.width / 2;
+    groundY = app.view.height - 120;
+    soldier.y = groundY;
+    soldier.animationSpeed = 0;
+    soldier.gotoAndStop(0);
+
+    app.stage.addChild(soldier);
+})();
+
+/* ===== INPUT ===== */
+window.addEventListener("keydown", e => keys[e.code] = true);
+window.addEventListener("keyup", e => keys[e.code] = false);
+
+/* ===== GAME LOOP ===== */
+app.ticker.add(() => {
+    if (!soldier) return;
+
+    let dx = 0;
+
+    if (!isJumping) {
+        if (keys["KeyA"] || keys["ArrowLeft"]) dx = -MOVE_SPEED;
+        if (keys["KeyD"] || keys["ArrowRight"]) dx = MOVE_SPEED;
+    }
+
+    // حرکت افقی
+    soldier.x += dx;
+
+    if (dx !== 0) {
+        lastDir = Math.sign(dx);
+        // جهت سرباز بدون تغییر در پرش
+        soldier.scale.x = lastDir * Math.abs(soldier.scale.x);
+    }
+
+    /* ===== JUMP ===== */
+    if (keys["Space"] && !isJumping) {
+        isJumping = true;
+        velocityY = JUMP_FORCE;
+
+        soldier.textures = jumpFrames;
+        soldier.animationSpeed = JUMP_SPEED;
+        soldier.play();
+
+        // کوچیک کردن سرباز هنگام پرش و حفظ جهت
+        soldier.scale.set(lastDir * BASE_SCALE * 0.7, BASE_SCALE * 0.7);
+    }
+
+    if (isJumping) {
+        velocityY += GRAVITY;
+        soldier.y += velocityY;
+
+        // حرکت در هوا
+        soldier.x += lastDir * MOVE_SPEED;
+
+        if (soldier.y >= groundY) {
+            soldier.y = groundY;
+            isJumping = false;
+
+            soldier.textures = walkFrames;
+            soldier.animationSpeed = 0;
+            soldier.gotoAndStop(0);
+
+            // بازگرداندن اندازه عادی و حفظ جهت
+            soldier.scale.set(lastDir * BASE_SCALE, BASE_SCALE);
+        }
+        return;
+    }
+
+    /* ===== WALK / IDLE ===== */
+    if (dx !== 0) {
+        if (!soldier.playing) {
+            soldier.textures = walkFrames;
+            soldier.animationSpeed = WALK_SPEED;
+            soldier.play();
+        }
+    } else {
+        soldier.gotoAndStop(0);
+    }
+});
+</script>
+
+</body>
+</html>
